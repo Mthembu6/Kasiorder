@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cash Express</title>
+<style>
+:root{--g:#0b5a3b;--g2:#e3efe8;--y:#f5b800;--bg:#f5f6f1;--tx:#17211b;--mu:#667069;--ln:#d9ded7;--rd:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.45 "Trebuchet MS",system-ui,sans-serif;padding-bottom:110px}
+header{background:var(--g);color:#fff;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header b{font-size:20px}header small{display:block;opacity:.85;font-size:13px}
+main{padding:14px;max-width:640px;margin:0 auto}
+h2{margin:6px 0 10px;font-size:21px}
+.card{background:#fff;border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mu{color:var(--mu);font-size:14px}
+input{width:100%;padding:13px;border:1px solid var(--ln);border-radius:10px;font:inherit;margin:4px 0 8px;background:#fff}
+button.b{background:var(--g);color:#fff;border:0;border-radius:10px;padding:14px 16px;font:inherit;font-weight:700;min-height:48px}
+button.b.y{background:var(--y);color:var(--tx)}button.b.w{width:100%}
+button.b.o{background:#fff;color:var(--g);border:2px solid var(--g)}
+button.b.r{background:#fff;color:var(--rd);border:1px solid var(--rd)}
+button.b.s{padding:9px 12px;min-height:40px;font-size:15px}
+button.q{width:44px;height:44px;border-radius:50%;border:2px solid var(--g);background:#fff;color:var(--g);font-size:24px;font-weight:700}
+.code{font:700 52px/1 ui-monospace,Menlo,monospace;letter-spacing:2px;color:var(--g);background:var(--g2);padding:18px;border-radius:14px;text-align:center;margin:12px 0}
+.tag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--g2);color:var(--g)}
+.tag.p{background:#fff3cc;color:#7a5a00}.tag.c{background:#f6dcda;color:var(--rd)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--ln);padding:12px 14px;box-shadow:0 -4px 12px #0001}
+.ft{text-align:center;margin-top:24px}.ft a{color:var(--mu);font-size:14px}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--ln)}
+nav button{flex:1;padding:14px;border:0;background:none;font:inherit;font-weight:700;color:var(--mu);border-bottom:3px solid transparent}
+nav button.on{color:var(--g);border-color:var(--y)}
+#toast{position:fixed;left:14px;right:14px;top:14px;background:var(--tx);color:#fff;padding:14px;border-radius:10px;display:none;z-index:9}
+.err{background:#f6dcda;color:var(--rd);padding:10px;border-radius:8px;margin-bottom:8px}
+.pic{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none}
+label{font-size:13px;font-weight:700}
+.lb{display:block;text-align:center;background:#fff;color:var(--g);border:2px solid var(--g);border-radius:10px;padding:14px;font-weight:700;margin-top:10px}
+.hero{width:100%;height:170px;object-fit:cover;border-radius:12px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const sb=supabase.createClient("https://btnqzobqmroormbssdyg.supabase.co","sb_publishable_1gV5C2Tdv-ZQutPwHOxFdQ_e4vkg_LL");
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const zar=n=>"R"+Number(n||0).toFixed(2);
+let SLUG=new URLSearchParams(location.search).get("shop")||new URLSearchParams(location.hash.slice(1)).get("shop");
+const S={v:"load",shop:null,prods:[],cart:{},name:"",done:null,user:null,role:null,my:null,orders:[],stores:[],q:"",tab:"orders",qr:null,notice:"",err:""};
+let tt;
+const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(tt);tt=setTimeout(()=>t.style.display="none",3500)};
+const fail=q=>{if(q.error){toast(q.error.message);return true}return false};
+const link=sl=>location.origin+location.pathname+"?shop="+sl;
+const today=()=>new Date().toISOString().slice(0,10);
+const overdue=s=>s.paid_until&&s.paid_until<today();
+const hours=s=>s.opens_at&&s.closes_at?s.opens_at.slice(0,5)+" to "+s.closes_at.slice(0,5):"";
+function isOpen(s){
+  if(!s.opens_at||!s.closes_at)return true;
+  const n=new Date(),m=n.getHours()*60+n.getMinutes(),f=t=>{const p=t.split(":");return +p[0]*60+ +p[1]},a=f(s.opens_at),b=f(s.closes_at);
+  return a<=b?(m>=a&&m<b):(m>=a||m<b);
+}
+function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const k=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.7))};im.onerror=no;im.src=u})}
+const items=o=>{try{return Array.isArray(o.items)?o.items:JSON.parse(o.items||"[]")}catch(e){return[]}};
+
+async function boot(){
+  const {data}=await sb.auth.getSession();S.user=data.session?data.session.user:null;
+  if(SLUG) await loadShop(); else S.v="landing";
+  R();
+}
+async function loadShop(){
+  const a=await sb.from("stores").select("*").eq("slug",SLUG).eq("is_active",true).maybeSingle();
+  if(!a.data){S.notice="That store link is not available. Check it and try again.";S.v="landing";S.shop=null;SLUG=null;return}
+  S.shop=a.data;
+  const b=await sb.from("products").select("*").eq("store_id",a.data.id).eq("in_stock",true).order("name");
+  S.prods=b.data||[];S.v="shop";
+}
+
+/* ---------- guest shop ---------- */
+const cartItems=()=>S.prods.filter(p=>S.cart[p.id]).map(p=>({id:p.id,name:p.name,price:Number(p.price),qty:S.cart[p.id]}));
+const cartTotal=()=>cartItems().reduce((a,i)=>a+i.price*i.qty,0);
+function bump(id,d){const n=Math.max(0,(S.cart[id]||0)+d);if(n)S.cart[id]=n;else delete S.cart[id];R()}
+async function place(){
+  if(!isOpen(S.shop))return toast("This store is closed right now. Hours: "+hours(S.shop));
+  const it=cartItems();if(!it.length)return toast("Add items first");
+  const total=cartTotal();
+  for(let k=0;k<8;k++){
+    const code="CE-"+(k<5?100+Math.floor(Math.random()*900):1000+Math.floor(Math.random()*9000));
+    const q=await sb.from("orders").insert({store_id:S.shop.id,pickup_code:code,customer_name:S.name.trim()||null,items:it,total,status:"pending_cash"});
+    if(!q.error){S.done={code,items:it,total,st:"pending_cash"};S.cart={};R();track();return}
+    if(!/duplicate|unique/i.test(q.error.message)){toast(q.error.message);return}
+  }
+  toast("Please try again");
+}
+function shopView(){
+  const c=cartItems();
+  return `<header><div><b>${esc(S.shop.name)}</b><small>${esc(S.shop.area||"")} · Pay cash at pickup</small></div></header><main>
+  ${S.shop.photo_url?`<img class="hero" src="${S.shop.photo_url}" alt="">`:""}<p class="mu">${S.shop.verified?`<span class="tag">Verified store</span> `:""}${hours(S.shop)?"Open "+hours(S.shop)+" · ":""}${isOpen(S.shop)?`<span class="tag">Open now</span>`:`<span class="tag c">Closed now</span>`}</p><h2>Choose your items</h2>
+  ${S.prods.length?S.prods.map(p=>`<div class="card row"><div class="row" style="justify-content:flex-start">${p.image_url?`<img class="pic" src="${p.image_url}" alt="">`:""}<div><b>${esc(p.name)}</b><br><span class="mu">${zar(p.price)}</span></div></div>
+  <div class="row"><button class="q" onclick="bump('${p.id}',-1)">−</button><b style="min-width:20px;text-align:center">${S.cart[p.id]||0}</b><button class="q" onclick="bump('${p.id}',1)">+</button></div></div>`).join(""):`<p class="mu">Nothing is in stock right now.</p>`}
+  ${footer()}</main>
+  ${c.length?`<div class="bar"><input placeholder="First name (optional)" value="${esc(S.name)}" oninput="S.name=this.value" style="margin:0 0 8px"><button class="b y w" onclick="place()">Place Cash Pickup Order · ${zar(cartTotal())}</button></div>`:""}`;
+}
+const stHtml=s=>s==="ready"?`<b style="color:var(--g);font-size:22px">Ready for collection!</b>`:s==="completed"?`<b>Collected. Thank you!</b>`:`<b>Waiting for the store to prepare your order…</b>`;
+let poll;
+function track(){
+  clearInterval(poll);
+  poll=setInterval(async()=>{
+    if(!S.done||!S.shop)return clearInterval(poll);
+    const q=await sb.rpc("order_status",{p_store:S.shop.id,p_code:S.done.code});
+    if(q.error||!q.data)return;
+    S.done.st=q.data;const el=$("st");if(el)el.innerHTML=stHtml(q.data);
+    if(q.data==="completed")clearInterval(poll);
+  },8000);
+}
+function doneView(){
+  const d=S.done;
+  return `<header><div><b>${esc(S.shop.name)}</b><small>Order placed</small></div></header><main>
+  <p class="mu" style="text-align:center;margin-bottom:0">Show this code to the cashier</p><div class="code">${esc(d.code)}</div><div id="st" class="card" style="text-align:center">${stHtml(d.st)}</div>
+  <div class="card">${d.items.map(i=>`<div class="row"><span>${i.qty} × ${esc(i.name)}</span><span>${zar(i.price*i.qty)}</span></div>`).join("")}
+  <hr style="border:0;border-top:1px solid var(--ln)"><div class="row"><b>Cash due at the counter</b><b style="font-size:24px">${zar(d.total)}</b></div></div>
+  <p class="mu" style="text-align:center">Take a screenshot so you do not lose your code.</p>
+  <button class="b o w" onclick="S.done=null;R()">Order more</button>${footer()}</main>`;
+}
+const footer=()=>`<div class="ft"><a href="#" onclick="SLUG=null;S.shop=null;S.done=null;S.cart={};S.v='landing';R();return false">Find another store</a> &nbsp;·&nbsp; <a href="#" onclick="S.v='login';S.err='';R();return false">Owner Login</a></div>`;
+function landing(){
+  return `<header><div><b>Cash Express</b><small>Order online, pay cash at pickup · v9</small></div><button class="b y s" onclick="S.v='${S.user?"dash":"login"}';${S.user?"enterDash();":""}S.err='';R()">${S.user?"Dashboard":"Owner Login"}</button></header><main>
+  <div class="card"><h2>Find your store</h2><p class="mu">${esc(S.notice||"Scan the store's QR code, or type its link or store code.")}</p><label>Store link or code</label><input id="fs" placeholder="e.g. nkabinde-store" autocapitalize="off"><button class="b w" onclick="findStore()">Open store</button><label class="lb">Scan QR code<input type="file" accept="image/*" capture="environment" hidden onchange="scanQR(this)"></label></div></main>`;
+}
+
+function slugOf(t){t=t.trim();const m=t.match(/[?#&]shop=([^&#\s]+)/);return (m?decodeURIComponent(m[1]):t).toLowerCase().replace(/[^a-z0-9-]/g,"")}
+async function openShop(t){const sl=slugOf(t);if(!sl)return toast("Enter a store link or code");SLUG=sl;S.cart={};S.done=null;S.notice="";await loadShop();R()}
+async function findStore(){await openShop($("fs").value)}
+async function scanQR(inp){
+  if(!inp.files[0])return;
+  if(!("BarcodeDetector" in window))return toast("QR scanning is not supported on this phone. Type the store code instead.");
+  try{const bm=await createImageBitmap(inp.files[0]);const r=await new BarcodeDetector({formats:["qr_code"]}).detect(bm);
+    if(!r.length)return toast("No QR code found. Try again, closer and steady.");await openShop(r[0].rawValue)}
+  catch(e){toast("Could not read that photo. Try again.")}
+}
+/* ---------- login ---------- */
+function loginView(){
+  return `<header><div><b>Cash Express</b><small>Owner Login</small></div><button class="b y s" onclick="goHome()">Back</button></header><main><div class="card"><h2>Owner Login</h2>
+  ${S.err?`<div class="err">${esc(S.err)}</div>`:""}
+  <label>Email</label><input id="em" type="email" autocomplete="email"><label>Password</label><input id="pw" type="password" autocomplete="current-password">
+  <button class="b w" onclick="doLogin()">Log in</button></div></main>`;
+}
+function goHome(){S.v=S.shop&&SLUG?"shop":"landing";R()}
+async function doLogin(){
+  const email=$("em").value.trim(),password=$("pw").value;
+  if(!email||!password){S.err="Enter your email and password.";return R()}
+  const q=await sb.auth.signInWithPassword({email,password});
+  if(q.error){S.err=/invalid/i.test(q.error.message)?"Wrong email or password.":q.error.message;return R()}
+  S.user=q.data.user;await enterDash();
+}
+async function logout(){await sb.auth.signOut();S.user=null;S.role=null;S.my=null;S.v=SLUG&&S.shop?"shop":"landing";R()}
+
+/* ---------- dashboards ---------- */
+async function enterDash(){
+  const p=await sb.from("profiles").select("role").eq("id",S.user.id).maybeSingle();
+  S.role=p.data?p.data.role:null;S.tab="orders";S.qr=null;
+  if(S.role==="super_admin"){await loadStores()}
+  else if(S.role==="store_owner"){
+    const m=await sb.from("stores").select("*").eq("owner_id",S.user.id).limit(1);S.my=(m.data||[])[0]||null;
+    if(S.my){await loadOrders();await loadProds();
+      sb.channel("orders-"+S.my.id).on("postgres_changes",{event:"*",schema:"public",table:"orders",filter:"store_id=eq."+S.my.id},async()=>{await loadOrders();if(S.v==="dash"&&S.tab==="orders")drawOrders()}).subscribe();}
+  }else{await sb.auth.signOut();S.user=null;S.err="This account does not have dashboard access.";S.v="login";return R()}
+  S.v="dash";R();
+}
+async function loadStores(){const q=await sb.from("stores").select("*").order("created_at",{ascending:false});fail(q);S.stores=q.data||[]}
+async function loadOrders(){const q=await sb.from("orders").select("*").eq("store_id",S.my.id).order("created_at",{ascending:false}).limit(100);fail(q);S.orders=q.data||[]}
+async function loadProds(){const q=await sb.from("products").select("*").eq("store_id",S.my.id).order("name");fail(q);S.prods=q.data||[]}
+function dashHead(t){return `<header><div><b>Cash Express</b><small>${t}</small></div><button class="b y s" onclick="logout()">Log out</button></header>`}
+
+/* super admin */
+async function addStore(){
+  const name=$("an").value.trim(),sl=$("as").value.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""),oid=$("ao").value.trim();
+  const on=$("on").value.trim(),op=$("op").value.replace(/[\s-]/g,"");
+  if(!name||!sl||!on||!oid)return toast("Enter store name, slug, owner name and owner user ID");
+  if(!/^(\+27|0)[6-8][0-9]{8}$/.test(op))return toast("Enter a valid South African cell number");
+  const q=await sb.from("stores").insert({name,slug:sl,owner_id:oid,owner_name:on,owner_phone:op,is_active:false,verified:false});
+  if(fail(q))return;toast("Store created");await loadStores();R();
+}
+async function verify(id){
+  if(!confirm("Confirm: you checked this owner's ID and phoned this number?"))return;
+  const q=await sb.from("stores").update({verified:true,verified_at:new Date().toISOString()}).eq("id",id);
+  if(fail(q))return;toast("Marked verified");await loadStores();R();
+}
+async function flip(id,v){
+  const st=S.stores.find(x=>x.id===id);if(v&&st&&!st.verified)return toast("Verify the owner's identity first");const q=await sb.from("stores").update({is_active:v}).eq("id",id);if(fail(q))return;await loadStores();R()}
+async function copyLink(sl){try{await navigator.clipboard.writeText(link(sl));toast("Link copied")}catch(e){prompt("Copy this link",link(sl))}}
+function showQR(sl){S.qr=S.qr===sl?null:sl;R();if(S.qr){new QRCode($("qr"),{text:link(S.qr),width:220,height:220})}}
+function payLine(s){
+  if(!s.paid_until)return `<p class="mu" style="margin:2px 0">No payment date set</p>`;
+  return overdue(s)?`<p style="margin:2px 0"><span class="tag c">Overdue since ${esc(s.paid_until)}</span></p>`:`<p class="mu" style="margin:2px 0">Paid until ${esc(s.paid_until)}</p>`;
+}
+async function savePay(id){
+  const q=await sb.from("stores").update({monthly_fee:parseFloat($("mf"+id).value)||0,paid_until:$("pu"+id).value||null}).eq("id",id);
+  if(fail(q))return;toast("Saved");await loadStores();R();
+}
+async function paidMonth(id){
+  const s=S.stores.find(x=>x.id===id);if(!s.verified)return toast("Verify the owner's identity first");
+  const b=new Date(Math.max(Date.now(),s.paid_until?new Date(s.paid_until).getTime():0));b.setMonth(b.getMonth()+1);
+  const q=await sb.from("stores").update({paid_until:b.toISOString().slice(0,10),is_active:true}).eq("id",id);
+  if(fail(q))return;toast("Paid. Store is on.");await loadStores();R();
+}
+async function offOverdue(){
+  const ids=S.stores.filter(s=>s.is_active&&overdue(s)).map(s=>s.id);
+  if(!ids.length)return toast("No overdue stores");
+  if(!confirm("Turn off "+ids.length+" overdue store(s)?"))return;
+  const q=await sb.from("stores").update({is_active:false}).in("id",ids);
+  if(fail(q))return;toast("Overdue stores turned off");await loadStores();R();
+}
+function adminView(){
+  return dashHead("Super Admin")+`<main><h2>Create a store</h2><div class="card"><label>Store name</label><input id="an"><label>Link name (slug)</label><input id="as" placeholder="ntuzuma-market"><label>Owner full name (as on their ID)</label><input id="on"><label>Owner cell number</label><input id="op" type="tel" placeholder="0821234567"><label>Owner user ID (UUID)</label><input id="ao" placeholder="paste from Supabase Users"><p class="mu" style="margin:0 0 8px">New stores stay switched off until you verify the owner.</p><button class="b w" onclick="addStore()">Create store</button></div>
+  <h2>All stores (${S.stores.length})</h2><div class="card row"><div><b>${zar(S.stores.reduce((a,s)=>a+(s.is_active?Number(s.monthly_fee||0):0),0))}</b><br><span class="mu">monthly fees, active stores</span></div><button class="b s r" onclick="offOverdue()">Turn off overdue (${S.stores.filter(s=>s.is_active&&overdue(s)).length})</button></div>`+S.stores.map(s=>`<div class="card"><div class="row"><div><b>${esc(s.name)}</b><br><span class="mu">/?shop=${esc(s.slug)}</span></div><span class="tag ${s.is_active?"":"c"}">${s.is_active?"Active":"Off"}</span></div>
+  <p class="mu" style="margin:8px 0 0">${hours(s)?"Hours "+hours(s):"Hours not set"}</p><p class="mu" style="margin:2px 0">Owner: ${esc(s.owner_name||"not set")} · ${s.owner_phone?`<a href="tel:${esc(s.owner_phone)}">${esc(s.owner_phone)}</a>`:"no phone"}</p><p style="margin:2px 0">${s.verified?`<span class="tag">ID verified</span>`:`<span class="tag c">Not verified</span> <button class="b s" onclick="verify('${s.id}')">Mark verified</button>`}</p>${payLine(s)}
+  <div class="row"><div><label>Monthly fee (R)</label><input id="mf${s.id}" type="number" inputmode="decimal" value="${s.monthly_fee||""}"></div><div><label>Paid until</label><input id="pu${s.id}" type="date" value="${s.paid_until||""}"></div></div>
+  <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-bottom:8px"><button class="b s" onclick="savePay('${s.id}')">Save</button><button class="b s o" onclick="paidMonth('${s.id}')">Paid +1 month</button></div>
+  <div class="row" style="margin-top:10px;flex-wrap:wrap;justify-content:flex-start"><button class="b s" onclick="copyLink('${esc(s.slug)}')">Copy link</button><button class="b s o" onclick="showQR('${esc(s.slug)}')">QR code</button><button class="b w ${s.is_active?"r":""}" onclick="flip('${s.id}',${!s.is_active})">${s.is_active?"Close this store":"Open this store"}</button></div>
+  ${S.qr===s.slug?`<div id="qr" style="margin-top:12px;display:flex;justify-content:center"></div><p class="mu" style="text-align:center">${esc(link(s.slug))}</p>`:""}</div>`).join("")+`</main>`;
+}
+
+/* store owner */
+const norm=t=>String(t).toLowerCase().replace(/[^a-z0-9]/g,"");
+function orderCard(o){
+  const pend=o.status==="pending_cash",rdy=o.status==="ready";
+  return `<div class="card"><div class="row"><b style="font:700 28px ui-monospace,Menlo,monospace;color:var(--g)">${esc(o.pickup_code)}</b><span class="tag ${pend?"p":""}">${pend?"Pending cash":rdy?"Ready to collect":esc(o.status)}</span></div>
+  <p style="margin:6px 0 2px"><b>${zar(o.total)}</b>${o.customer_name?" · "+esc(o.customer_name):""}</p><p class="mu" style="margin:0">${items(o).map(i=>i.qty+" × "+esc(i.name)).join(", ")}</p>
+  ${pend?`<button class="b y w" style="margin-top:10px" onclick="setSt('${o.id}','ready')">Ready for Collection</button>`:""}${pend||rdy?`<button class="b w" style="margin-top:8px" onclick="setSt('${o.id}','completed')">Mark Paid &amp; Collected</button>`:""}</div>`;
+}
+function drawOrders(){
+  const q=norm(S.q),l=S.orders.filter(o=>!q||norm(o.pickup_code).includes(q)).sort((a,b)=>(a.status==="completed")-(b.status==="completed"));
+  const el=$("ol");if(el)el.innerHTML=l.length?l.map(orderCard).join(""):`<p class="mu">No orders found.</p>`;
+}
+async function setSt(id,st){const q=await sb.from("orders").update({status:st}).eq("id",id);if(fail(q))return;toast(st==="ready"?"Customer can see: ready":"Collected");await loadOrders();drawOrders()}
+async function newPic(inp){if(!inp.files[0])return;S.pimg=await shrink(inp.files[0]);const e=$("np");e.src=S.pimg;e.style.display="block"}
+async function setPic(id,inp){
+  if(!inp.files[0])return;
+  const q=await sb.from("products").update({image_url:await shrink(inp.files[0])}).eq("id",id);
+  if(fail(q))return;toast("Photo saved");await loadProds();R();
+}
+async function addProd(){
+  const name=$("pn").value.trim(),price=parseFloat($("pr").value);
+  if(!name||isNaN(price))return toast("Enter a name and a price");
+  const row={store_id:S.my.id,name,price,in_stock:true};if(S.pimg)row.image_url=S.pimg;
+  const q=await sb.from("products").insert(row);S.pimg=null;
+  if(fail(q))return;toast("Product added");await loadProds();R();
+}
+async function saveProd(id,stock){
+  const price=parseFloat($("pp"+id).value);if(isNaN(price))return toast("Enter a valid price");
+  const q=await sb.from("products").update({price,in_stock:stock}).eq("id",id);if(fail(q))return;toast("Saved");await loadProds();R();
+}
+async function delProd(id){
+  if(!confirm("Delete this product?"))return;
+  const q=await sb.from("products").delete().eq("id",id);if(fail(q))return;await loadProds();R();
+}
+function ownerStore(){
+  const m=S.my;
+  return `<h2>My store</h2><div class="card">${m.photo_url?`<img class="hero" src="${m.photo_url}" alt="">`:""}<label>Photo of your building (opens camera)</label><input type="file" accept="image/*" capture="environment" onchange="newPhoto(this)">
+  <label>Area</label><input id="sa" value="${esc(m.area)}"><label>Pickup instructions</label><input id="si" value="${esc(m.pickup_instructions)}">
+  <div class="row"><div><label>Opens</label><input id="so" type="time" value="${esc((m.opens_at||"").slice(0,5))}"></div><div><label>Closes</label><input id="sc" type="time" value="${esc((m.closes_at||"").slice(0,5))}"></div></div>
+  <button class="b w" onclick="saveStore()">Save store</button></div>`;
+}
+async function newPhoto(inp){if(!inp.files[0])return;S.photo=await shrink(inp.files[0]);toast("Photo ready. Tap Save store.")}
+async function saveStore(){
+  const q=await sb.rpc("update_my_store",{p_area:$("sa").value.trim(),p_instr:$("si").value.trim(),p_opens:$("so").value||null,p_closes:$("sc").value||null,p_photo:S.photo||null});
+  if(fail(q))return;S.photo=null;toast("Store saved");
+  const m=await sb.from("stores").select("*").eq("id",S.my.id).maybeSingle();S.my=m.data||S.my;R();
+}
+function ownerView(){
+  if(!S.my)return dashHead("Store Owner")+`<main><div class="card"><p>No store is linked to this account yet. Ask the Cash Express admin to link your store.</p></div></main>`;
+  if(!S.my.is_active)return dashHead(esc(S.my.name))+`<main><div class="card" style="text-align:center;padding:28px 16px"><h2>Store suspended</h2><p class="mu">Your store is switched off and customers cannot order. Please contact Cash Express to switch it back on.</p></div></main>`;
+  const body=S.tab==="orders"?`<h2>Incoming orders</h2><input placeholder="Search pickup code, e.g. 104" value="${esc(S.q)}" oninput="S.q=this.value;drawOrders()"><div id="ol"></div>`
+  :S.tab==="store"?ownerStore():`<h2>Products</h2><div class="card"><label>Product name</label><input id="pn"><label>Price (R)</label><input id="pr" type="number" step="0.01" inputmode="decimal"><label>Photo (opens camera)</label><input type="file" accept="image/*" capture="environment" onchange="newPic(this)"><img id="np" class="pic" style="display:none;width:100px;height:100px;margin:6px 0" alt=""><button class="b w" onclick="addProd()">Add product</button></div>`+
+  S.prods.map(p=>`<div class="card"><div class="row"><div class="row" style="justify-content:flex-start">${p.image_url?`<img class="pic" src="${p.image_url}" alt="">`:""}<b>${esc(p.name)}</b></div><span class="tag ${p.in_stock?"":"c"}">${p.in_stock?"In stock":"Out of stock"}</span></div><label>Photo (opens camera)</label><input type="file" accept="image/*" capture="environment" onchange="setPic('${p.id}',this)">
+  <label>Price (R)</label><input id="pp${p.id}" type="number" step="0.01" value="${p.price}"><div class="row" style="flex-wrap:wrap;justify-content:flex-start"><button class="b s" onclick="saveProd('${p.id}',${p.in_stock})">Save price</button><button class="b s o" onclick="saveProd('${p.id}',${!p.in_stock})">${p.in_stock?"Mark out of stock":"Mark in stock"}</button><button class="b s r" onclick="delProd('${p.id}')">Delete</button></div></div>`).join("");
+  return dashHead(esc(S.my.name))+`<nav><button class="${S.tab==="orders"?"on":""}" onclick="S.tab='orders';R()">Orders</button><button class="${S.tab==="products"?"on":""}" onclick="S.tab='products';R()">Products</button><button class="${S.tab==="store"?"on":""}" onclick="S.tab='store';R()">My store</button></nav><main>${body}</main>`;
+}
+
+function R(){
+  const v=S.v;
+  $("app").innerHTML=v==="load"?`<main><p class="mu">Loading…</p></main>`:v==="shop"?(S.done?doneView():shopView()):v==="login"?loginView():v==="dash"?(S.role==="super_admin"?adminView():ownerView()):landing();
+  if(v==="dash"&&S.role==="store_owner"&&S.tab==="orders")drawOrders();
+  const k=v+(S.done?1:0)+S.tab;if(R.k!==k){window.scrollTo(0,0);R.k=k}
+}
+boot();
+</script>
+</body>
+</html>
